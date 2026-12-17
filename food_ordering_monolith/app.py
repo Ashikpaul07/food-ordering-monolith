@@ -64,7 +64,9 @@ def init_db():
         );
         """)
 
-        count = db.execute("SELECT COUNT(*) FROM restaurants").fetchone()[0]
+        count = db.execute(
+            "SELECT COUNT(*) FROM restaurants"
+        ).fetchone()[0]
 
         if count == 0:
             db.executemany(
@@ -90,6 +92,16 @@ def init_db():
                 ]
             )
 
+        # Auto deployment test: update restaurant name
+        db.execute(
+            """
+            UPDATE restaurants
+            SET name = ?
+            WHERE name = ?
+            """,
+            ("Karunya Food Court", "Campus Cafe")
+        )
+
 
 @app.context_processor
 def inject_cart_count():
@@ -103,6 +115,7 @@ def home():
         restaurants = db.execute(
             "SELECT * FROM restaurants ORDER BY name"
         ).fetchall()
+
     return render_template("home.html", restaurants=restaurants)
 
 
@@ -137,7 +150,8 @@ def register():
 def restaurant_menu(restaurant_id):
     with get_db() as db:
         restaurant = db.execute(
-            "SELECT * FROM restaurants WHERE id=?", (restaurant_id,)
+            "SELECT * FROM restaurants WHERE id=?",
+            (restaurant_id,)
         ).fetchone()
 
         items = db.execute(
@@ -156,7 +170,8 @@ def restaurant_menu(restaurant_id):
 def add_to_cart(item_id):
     with get_db() as db:
         item = db.execute(
-            "SELECT id FROM menu_items WHERE id=?", (item_id,)
+            "SELECT id FROM menu_items WHERE id=?",
+            (item_id,)
         ).fetchone()
 
     if item is None:
@@ -190,6 +205,7 @@ def view_cart():
             qty = int(cart[str(item["id"])])
             subtotal = item["price"] * qty
             total += subtotal
+
             rows.append({
                 "item": item,
                 "quantity": qty,
@@ -216,6 +232,7 @@ def update_cart():
 
     session["cart"] = cart
     flash("Cart updated.", "success")
+
     return redirect(url_for("view_cart"))
 
 
@@ -250,11 +267,15 @@ def checkout():
 
         cur = db.execute(
             """INSERT INTO orders
-            (user_id,total,status,payment_status,delivery_partner,created_at)
-            VALUES(?,?,?,?,?,?)""",
+            (user_id, total, status, payment_status, delivery_partner, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)""",
             (
-                session["user_id"], total, "Placed", "Pending",
-                "Not assigned", datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                session["user_id"],
+                total,
+                "Placed",
+                "Pending",
+                "Not assigned",
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             )
         )
 
@@ -266,12 +287,19 @@ def checkout():
             if item:
                 db.execute(
                     """INSERT INTO order_items
-                    (order_id,menu_item_id,item_name,quantity,unit_price)
-                    VALUES(?,?,?,?,?)""",
-                    (order_id, item["id"], item["name"], int(qty), item["price"])
+                    (order_id, menu_item_id, item_name, quantity, unit_price)
+                    VALUES (?, ?, ?, ?, ?)""",
+                    (
+                        order_id,
+                        item["id"],
+                        item["name"],
+                        int(qty),
+                        item["price"]
+                    )
                 )
 
     session["cart"] = {}
+
     flash(
         f"Order #{order_id} placed successfully. Payment is simulated for this classroom activity.",
         "success"
@@ -300,13 +328,15 @@ def order_detail(order_id):
     with get_db() as db:
         order = db.execute(
             """SELECT orders.*, users.name AS customer
-            FROM orders JOIN users ON users.id=orders.user_id
+            FROM orders
+            JOIN users ON users.id=orders.user_id
             WHERE orders.id=?""",
             (order_id,)
         ).fetchone()
 
         items = db.execute(
-            "SELECT * FROM order_items WHERE order_id=?", (order_id,)
+            "SELECT * FROM order_items WHERE order_id=?",
+            (order_id,)
         ).fetchall()
 
     if order is None or session.get("user_id") != order["user_id"]:
@@ -337,6 +367,7 @@ def pay_order(order_id):
         )
 
     flash("Demo payment marked as successful. No real money was charged.", "success")
+
     return redirect(url_for("order_detail", order_id=order_id))
 
 
@@ -353,7 +384,8 @@ def update_tracking(order_id):
 
     with get_db() as db:
         db.execute(
-            """UPDATE orders SET status=?, delivery_partner=?
+            """UPDATE orders
+            SET status=?, delivery_partner=?
             WHERE id=? AND user_id=?""",
             (
                 status,
@@ -364,6 +396,7 @@ def update_tracking(order_id):
         )
 
     flash("Order tracking status updated (classroom simulation).", "success")
+
     return redirect(url_for("order_detail", order_id=order_id))
 
 
@@ -374,8 +407,9 @@ def logout():
     return redirect(url_for("home"))
 
 
-# Initialize the database when Gunicorn imports this module on Render.
+# Initialize database when Gunicorn imports this module on Render.
 init_db()
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
